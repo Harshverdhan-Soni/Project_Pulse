@@ -1,9 +1,23 @@
+# Repo root is C:\Widgets\Project_Pulse, which also holds release builds,
+# videos and zips. Ignore everything by default; track only the source.
+/*
+!/.gitignore
+!/README.md
+!/HANDOVER.md
+!/pulse/
+!/worklog-web/
+!/firebase/
+!/tests/
+!/tools/
+!/samples/
+
+# never commit, even inside tracked folders
 node_modules/
 dist/
 *.log
 *.asar
 *.zip
 *.zip.0*
+.env
 tests/out/
 tests/wl/index.html
-.env

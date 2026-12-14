@@ -24,21 +24,26 @@ The Work Log and Pulse do **not** share data with it yet. See section 9 for the 
 
 | What | Where |
 |---|---|
-| **Pulse + Work Log repo** (this repo) | GitHub `Harshverdhan-Soni/Project_Pulse` · local `D:\My Data backup\Harshverdhan\Projects\KaaryaVidhan\Project_Pulse` |
-| **KaaryaVidhan repo** (React, separate) | GitHub `Harshverdhan-Soni/KaaryaVidhan` · local `…\KaaryaVidhan\kaarya` |
-| Released Pulse builds (not in git) | `…\kaarya\Project Pulse v1.4.0\` (full installer) and `…\kaarya\Project Pulse v1.5.9 (update)\`; originals in `C:\Widgets\Project_Pulse\` |
+| **Pulse + Work Log repo** (this repo) | GitHub `Harshverdhan-Soni/Project_Pulse` · local `C:\Widgets\Project_Pulse` (the repo root is this folder; release builds sit beside the source and are ignored) |
+| **KaaryaVidhan repo** (React, separate) | GitHub `Harshverdhan-Soni/KaaryaVidhan` · local `D:\My Data backup\Harshverdhan\Projects\KaaryaVidhan\kaarya` |
+| Released Pulse builds (not in git) | `C:\Widgets\Project_Pulse\Project Pulse vX.Y.Z…\`: v1.4.0 is the latest full installer, v1.5.9 the latest update |
 | Work Log upload copy | `C:\Widgets\Project_Pulse\worklogledgerfirebase10-progress-download\index.html` (upload this to Netlify) |
 | Intro video | `C:\Widgets\Project_Pulse\KaaryaVidhan Video\KaaryaVidhan-Intro.mp4` |
 
 ```
-Project_Pulse/
-    README.md, HANDOVER.md
+C:\Widgets\Project_Pulse\   (tracked by git)
+    README.md, HANDOVER.md, .gitignore
     pulse/                 Project Pulse source (Electron 33). npm install here
     worklog-web/index.html the Work Log web page. Source of truth; copy to the upload folder to deploy
     firebase/              firestore.rules + SETUP.md (Firebase project work-log-ledger)
     tests/                 Electron test harness with mock Firebase (section 7)
     tools/                 Install-Update.bat (update installer template), Join-and-Extract.bat (full installer)
     samples/               test spreadsheets for Excel import
+
+    Everything else here (Project Pulse v* release folders, the video, zips, older
+    worklogledgerfirebase10* copies, context .md files) is ignored: .gitignore
+    ignores all by default and lists the tracked folders. Add new tracked
+    top-level files or folders there with a `!/name` line.
 ```
 
 ## 3. Shared data model: the Firestore `state` object
@@ -168,5 +173,6 @@ Two known stale tests: `imp` still expects the old "create a new project on impo
 - Attach or point to this repo and say which part you are changing (Pulse, web page, or both).
 - **Releasing Pulse:** bump `pulse/package.json`, build, then deliver `Project Pulse vX.Y.Z (update)\{app.asar, Install-Update.bat, project-pulse-source-vX.Y.Z.zip}`. Verify by md5.
 - **Releasing the web page:** copy `worklog-web/index.html` to the upload folder (force overwrite) and upload to Netlify.
-- Run the related tests (section 7) before every release; commit to this repo after.
+- Run the related tests (section 7) before every release; commit to this repo after, then `git push`.
+- New release folders (`Project Pulse vX.Y.Z (update)`) go in this folder as before; git ignores them.
 - KaaryaVidhan work continues in its own repo and chat. The merge plan is in section 9; until it happens the two systems share no data.
