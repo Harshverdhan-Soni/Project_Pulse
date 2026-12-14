@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+*.asar
+*.zip
+*.zip.0*
+tests/out/
+tests/wl/index.html
+.env
