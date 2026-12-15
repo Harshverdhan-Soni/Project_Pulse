@@ -352,7 +352,7 @@ function renderSettings(body) {
       <div class="fld c6"><span>Data file</span><div class="mono muted" style="font-size:.8em">${esc(cfg.dataFile || 'pulse-data.json')} · daily backups kept for 21 days</div></div>
       <div class="fbtns">${btn('b-export', 'Back up to a file…', 'sm')}${btn('b-import', 'Restore from a file…', 'sm')}${btn('b-folder', 'Open data folder', 'sm')}<span class="status"></span>
         ${ui.confirm === 'wipe' ? btn('b-wipe2', 'Yes, erase everything', 'danger sm') + btn('b-nowipe', 'Keep', 'sm') : btn('b-wipe', 'Start over…', 'danger sm')}</div></div>`;
-  foot(`Project Pulse ${cfg.version ? 'v' + esc(cfg.version) : ''} · ${typeof wlOn === 'function' && wlOn() ? 'synced with your KaaryaVidhan Work Log' : 'local storage only'} · Ctrl+Alt+P brings the widget to you`, '');
+  foot(`Project Pulse ${cfg.version ? 'v' + esc(cfg.version) : ''} · ${typeof wlOn === 'function' && wlOn() ? `synced with ${WLN()}` : 'local storage only'} · Ctrl+Alt+P brings the widget to you`, '');
 }
 
 // ---------- ADD / EDIT forms ----------
@@ -495,8 +495,8 @@ function submitForm(form) {
 function renderWelcome(body) {
   body.innerHTML = `<div class="welcome"><b>Welcome to Project Pulse</b>
     <p>One place for all your assignments: what to work on next, which projects are slipping, and whether last week's commitments were kept.</p>
-    <p><b>Connect your KaaryaVidhan Work Log</b> to use its projects, activities and daily log (recommended), start from your <b>19–25 Oct 2026 report</b>, or start empty.</p>
-    <div class="dbtns">${btn('go-wl', 'Connect my Work Log', 'pri')}${btn('seed', 'Start from my Oct report')}${btn('empty', 'Start empty')}</div></div>`;
+    <p><b>Sign in to KaaryaVidhan</b> to use your tasks, activities and daily log (recommended), start from your <b>19–25 Oct 2026 report</b>, or start empty.</p>
+    <div class="dbtns">${btn('go-wl', 'Sign in to KaaryaVidhan', 'pri')}${btn('seed', 'Start from my Oct report')}${btn('empty', 'Start empty')}</div></div>`;
   foot('You can change, archive or delete anything later.', '');
 }
 
@@ -576,8 +576,8 @@ async function panelAction(el, e) {
     case 'f-del2': {
       const f = ui.form;
       const linked = typeof wlOn === 'function' && wlOn();
-      if (linked && f.kind === 'project' && proj(f.id)?.wl) { proj(f.id).archived = true; save(); toast('Archived (also in your Work Log — its history is kept there)'); ui.form = null; showTab('projects'); renderCard(); break; }
-      if (linked && f.kind === 'activity' && act(f.id)?.wl) { act(f.id).archived = true; if (D.pin && D.pin.activityId === f.id) D.pin = null; save(); toast('Archived (also in your Work Log)'); ui.form = null; showTab('projects'); renderCard(); break; }
+      if (linked && f.kind === 'project' && proj(f.id)?.wl) { proj(f.id).archived = true; save(); toast(WLS.backend === 'kv' ? 'Archived in Pulse (close or remove the task in KaaryaVidhan itself)' : 'Archived (also in your Work Log — its history is kept there)'); ui.form = null; showTab('projects'); renderCard(); break; }
+      if (linked && f.kind === 'activity' && act(f.id)?.wl) { act(f.id).archived = true; if (D.pin && D.pin.activityId === f.id) D.pin = null; save(); toast(WLS.backend === 'kv' ? 'Archived in Pulse (activities are removed in KaaryaVidhan itself)' : 'Archived (also in your Work Log)'); ui.form = null; showTab('projects'); renderCard(); break; }
       if (f.kind === 'project') { const ids = new Set(D.activities.filter((x) => x.projectId === f.id).map((x) => x.id)); D.projects = D.projects.filter((p) => p.id !== f.id); D.activities = D.activities.filter((x) => !ids.has(x.id)); D.commitments = D.commitments.filter((x) => !ids.has(x.activityId)); D.log = D.log.filter((x) => !ids.has(x.activityId)); }
       else if (f.kind === 'activity') { D.activities = D.activities.filter((x) => x.id !== f.id); D.commitments = D.commitments.filter((x) => x.activityId !== f.id); D.log = D.log.filter((x) => x.activityId !== f.id); }
       else D.commitments = D.commitments.filter((x) => x.id !== f.id);

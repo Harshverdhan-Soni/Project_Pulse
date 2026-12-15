@@ -6,6 +6,12 @@ These tests run the **real** Pulse (`main.js`) and the **real** Work Log page in
 - **runner3.js**: Pulse and the Work Log page, sharing one **mock** Firebase (Auth, token refresh, Firestore REST). It also has a mock Gemini (good key: `AIzaGOODKEY`). The page's Firebase SDK is replaced by `wl/fbshim.js`.
 - **runner.js / runner3b.js**: older variants, kept for reference.
 
+## KaaryaVidhan sync (Pulse 1.6.0)
+Needs KaaryaVidhan's local emulators: in the KaaryaVidhan folder run `npm run emulators` (and `npm run seed:emulator` once). Test sign-in EMP01 / 1111 exists only there.
+- `node --test tests/kaarya-adapter.test.js`: the adapter (`pulse/kaarya.js`) on its own, 11 checks.
+- `steps/kv1.js` with **runner2** and `PULSE_KV_TEST=1`: the real Pulse signs in with ID + PIN, logs, pins, and picks up a rename made in KaaryaVidhan.
+- runner3 forces the old Work Log path (`PULSE_BACKEND=wl`), so its tests run as before.
+
 ## One-time setup
 1. Run `npm install` in `pulse/` (the default `APPDIR`).
 2. Copy `worklog-web/index.html` into `tests/wl/`, next to `fbshim.js`. Do this again after every edit to the page (`tests/wl/index.html` is git-ignored).

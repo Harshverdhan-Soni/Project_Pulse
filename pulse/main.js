@@ -4,6 +4,7 @@ const fs = require('fs');
 const { createStore } = require('./store');
 const { buildDocx } = require('./report');
 const { createWorklog } = require('./worklog');
+const { createKaarya } = require('./kaarya');
 
 const RATIO = 15 / 2;            // same 15:2 card as Now-Next
 const DRAWER = 4.2;              // the dashboard below the card is 4.2 x the card's height
@@ -449,17 +450,25 @@ ipcMain.handle('backup-import', async () => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
-// ---------- KaaryaVidhan Work Log Ledger (Firebase) ----------
-const worklog = createWorklog({ getCfg: () => cfg, setCfg: (patch) => { cfg = { ...cfg, ...patch }; saveJSON('config.json', cfg); } });
+// ---------- Sync: KaaryaVidhan (Realtime Database, ID + PIN) or the old Work Log Ledger (Firestore, email + password) ----------
+// Both clients have the same interface. New installs use KaaryaVidhan; a PC already connected to the Work Log stays on it
+// until its user switches in Settings › Sync (the Work Log is retired once its data is imported into KaaryaVidhan).
+const setCfgSaved = (patch) => { cfg = { ...cfg, ...patch }; saveJSON('config.json', cfg); };
+const clients = { wl: createWorklog({ getCfg: () => cfg, setCfg: setCfgSaved }), kv: createKaarya({ getCfg: () => cfg, setCfg: setCfgSaved }) };
+const backend = () => cfg.backend || process.env.PULSE_BACKEND || ((cfg.wl || {}).uid ? 'wl' : 'kv');
+const worklog = () => clients[backend()];
 const wlErr = (e) => ({ ok: false, kind: e.kind || 'error', error: e.message });
-ipcMain.handle('wl-status', () => worklog.status());
+const wlStatus = () => ({ ...worklog().status(), backend: backend() });
+ipcMain.handle('wl-status', () => wlStatus());
+ipcMain.handle('wl-backend', (_e, b) => { if (b === 'kv' || b === 'wl') setCfgSaved({ backend: b }); return wlStatus(); });
 ipcMain.handle('wl-connect', async (_e, { email, password, referer }) => {
-  try { const r = await worklog.signIn(String(email || '').trim(), String(password || ''), referer); const d = await worklog.fetchDoc(); return { ok: true, ...r, ...d }; }
-  catch (e) { if (e.kind !== 'offline') worklog.signOut(); return wlErr(e); }
+  const c = worklog();
+  try { const r = await c.signIn(String(email || '').trim(), String(password || ''), referer); const d = await c.fetchDoc(); return { ok: true, ...r, ...d }; }
+  catch (e) { if (e.kind !== 'offline') c.signOut(); return wlErr(e); }
 });
-ipcMain.handle('wl-disconnect', () => { worklog.signOut(); return worklog.status(); });
-ipcMain.handle('wl-fetch', async () => { try { return { ok: true, ...(await worklog.fetchDoc()) }; } catch (e) { return wlErr(e); } });
-ipcMain.handle('wl-apply', async (_e, ops) => { try { return { ok: true, ...(await worklog.apply(ops)) }; } catch (e) { return wlErr(e); } });
+ipcMain.handle('wl-disconnect', () => { worklog().signOut(); return wlStatus(); });
+ipcMain.handle('wl-fetch', async () => { try { return { ok: true, ...(await worklog().fetchDoc()) }; } catch (e) { return wlErr(e); } });
+ipcMain.handle('wl-apply', async (_e, ops) => { try { return { ok: true, ...(await worklog().apply(ops)) }; } catch (e) { return wlErr(e); } });
 
 // Windows only shows notifications for apps with a Start Menu shortcut that carries the app's ID
 function ensureStartMenuShortcut() {

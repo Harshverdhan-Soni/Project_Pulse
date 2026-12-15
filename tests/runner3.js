@@ -1,3 +1,4 @@
+process.env.PULSE_BACKEND = process.env.PULSE_BACKEND || 'wl';   // these tests use the Work Log (mock Firestore) path
 // Sync harness: one mock Firebase (Identity Toolkit + Secure Token + Firestore REST) shared by Project Pulse (real main.js)
 // and the real Work Log page (with a tiny Firebase SDK stand-in). Steps can run code in Pulse, in the Work Log page, or here.
 const { app, BrowserWindow, protocol, screen } = require('electron');

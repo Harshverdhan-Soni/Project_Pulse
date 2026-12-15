@@ -1,6 +1,6 @@
 # Project Pulse + KaaryaVidhan Work Log: full context and handover
 
-**State as of 14 Dec 2026:** Project Pulse **v1.5.9** and the Work Log web page (`index.html`, 7 Dec build). Both are in production use.
+**State as of 16 Dec 2026:** Project Pulse **v1.6.0** syncs with **KaaryaVidhan** (Employee ID + PIN) by default; the Firestore Work Log path stays selectable until Work Log is retired (KaaryaVidhan integration Phase 5). The Work Log web page (`index.html`, 7 Dec build) is still in production use.
 Read this first. It is the context needed to continue work without the original chat.
 
 ---
@@ -87,6 +87,7 @@ Statuses: `Not Started`, `In Progress`, `Completed` (Pulse also has `On Hold`, s
 |---|---|
 | `main.js`, `preload.js` | Window, tray, dock, IPC (`wl-*`, `sheet-open/save`, report save) |
 | `worklog.js` | Firebase REST client and `applyOps()` (the only place Pulse writes the Work Log) |
+| `kaarya.js` | KaaryaVidhan client (Realtime Database REST, `login` function → custom token). Same interface as `worklog.js`: reads your accepted tasks, plan and daily log in the Work Log's shape, and turns Pulse's operations into KaaryaVidhan's own writes (progress via `/updates`, C1 auto-approval, C3 corrections). `main.js` picks the client: `cfg.backend`, else `wl` if this PC is already connected to the Work Log, else `kv` |
 | `store.js`, `zip.js`, `report.js`, `report/` | Local storage, zip writer, Word report from the official template |
 | `kv-import.js` (also `renderer/`) | Shared Excel/CSV import module (also embedded in the web page) |
 | `renderer/data.js` | Data model, ordering (`activeOrder`, `workOnNext`), due-date health, hours helpers (`dayMins`) |
@@ -155,6 +156,7 @@ Two known stale tests: `imp` still expects the old "create a new project on impo
 
 | Version | Change |
 |---|---|
+| Pulse 1.6.0 | **Syncs with KaaryaVidhan**: sign in with Employee ID + PIN (Settings › Sync). Projects = your accepted KaaryaVidhan tasks, activities = their activities; logs go to KaaryaVidhan's Daily Log and move progress like the web app; NOW, ▲▼, ★, urgent, your own due dates and commitments go to your KaaryaVidhan plan. A project added in Pulse becomes a self-assigned task. What KaaryaVidhan's rules refuse (e.g. adding an activity to someone else's task) is dropped with a toast. A changed PIN signs Pulse out. PCs already on the Work Log stay on it until switched ("Switch to KaaryaVidhan"). Tests: `tests/kaarya-adapter.test.js` (node, KaaryaVidhan emulators), `steps/kv1.js` (runner2 with `PULSE_KV_TEST=1`) |
 | Pulse 1.5.9 | **Daily log tab** in Pulse: browse by date, edit (%, minutes, status, note, ★) and delete entries; syncs as `editLog` / `delLog` |
 | Pulse 1.5.8 | Fixed the hidden Log progress area (CSS class clash; meter classes renamed `dm-*`) |
 | Pulse 1.5.7 + web | **Hours today vs 8 h** meter and Mon–Fri week strip, in both apps |

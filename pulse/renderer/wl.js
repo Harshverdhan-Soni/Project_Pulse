@@ -6,6 +6,8 @@
 let WLS = { connected: false, email: '', uid: '' };    // sign-in state from the main process
 let wlState = 'off', wlMsg = '', wlFlushT = null, wlFlushing = false, wlPreview = null, wlLastPoll = 0, wlRefreshing = false;
 
+// where Pulse syncs: KaaryaVidhan (Employee ID + PIN) or the old Work Log (email + password)
+const WLN = () => (WLS.backend === 'kv' ? 'KaaryaVidhan' : 'Work Log');
 const wlOn = () => !!(W && WLS.connected && D && D.wl && D.wl.linked && D.wl.uid === WLS.uid);
 const wlNewId = (p) => p + '_' + Math.random().toString(36).slice(2, 9);   // same id style as the Work Log
 const WL_STATUS = (s) => (s === 'On Hold' ? 'In Progress' : s);            // the Work Log has no "On Hold"
@@ -272,6 +274,7 @@ async function wlFlush() {
   if (r.ok) {
     const done = new Set(r.applied); D.wl.queue = D.wl.queue.filter((o) => !done.has(o.opId));
     wlReconcile(r.state, r.updateTime); setWl('ok');
+    if (r.skipped && r.skipped.length) toast(`Not saved in ${WLN()}: ${r.skipped[0].why}${r.skipped.length > 1 ? ` (+${r.skipped.length - 1} more)` : ''}`);
     if (D.wl.queue.length) wlScheduleFlush(500);
   } else { q.forEach((o) => { delete o.sent; }); wlFail(r); }
 }
@@ -296,8 +299,15 @@ const WL_HELP = {
   throttle: 'Too many sign-in attempts — wait a few minutes and try again.',
   missing: 'Your Work Log has no data yet — open the Work Log once and sign in there first.',
 };
+const KV_HELP = {
+  offline: WL_HELP.offline,
+  auth: 'Signed out of KaaryaVidhan (your PIN was changed, or the session ended). Sign in again in Settings.',
+  key: 'KaaryaVidhan refused the app key.',
+  denied: 'KaaryaVidhan refused this (its access rules).',
+  throttle: 'Too many wrong PINs — wait 15 minutes and try again.',
+};
 function wlFail(r) {
-  wlMsg = WL_HELP[r.kind] || r.error || 'Sync failed';
+  wlMsg = WLS.backend === 'kv' ? (r.kind === 'login' ? r.error : KV_HELP[r.kind] || r.error || 'Sync failed') : WL_HELP[r.kind] || r.error || 'Sync failed';
   if (r.kind === 'auth') WLS.connected = false;
   setWl(r.kind === 'offline' ? 'offline' : r.kind === 'auth' ? 'auth' : 'error');
 }
@@ -306,11 +316,12 @@ function setWl(s) { wlState = s; if (typeof wlSyncBtn === 'function') wlSyncBtn(
 function wlPill() {
   if (!D || !D.wl || !D.wl.linked) return null;
   const q = D.wl.queue.length;
-  if (wlState === 'busy') return ['busy', 'SYNCING', 'Sending to your Work Log…'];
-  if (!WLS.connected) return ['bad', 'WORK LOG · SIGN IN', wlMsg || 'Not signed in to the Work Log. Settings › Work Log.'];
+  const N = WLN(), NU = N.toUpperCase();
+  if (wlState === 'busy') return ['busy', 'SYNCING', `Sending to ${N}…`];
+  if (!WLS.connected) return ['bad', `${NU} · SIGN IN`, wlMsg || `Not signed in to ${N}. Settings › Sync.`];
   if (wlState === 'offline') return ['busy', `OFFLINE · ${q} QUEUED`, wlMsg];
   if (wlState === 'error') return ['bad', 'SYNC ERROR', wlMsg];
-  return [q ? 'busy' : 'ok', q ? `WORK LOG · ${q} WAITING` : 'WORK LOG ✓', `Synced with your Work Log${D.wl.lastSync ? ' · ' + ago(D.wl.lastSync) + ' at ' + new Date(D.wl.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}`];
+  return [q ? 'busy' : 'ok', q ? `${NU} · ${q} WAITING` : `${NU} ✓`, `Synced with ${N}${D.wl.lastSync ? ' · ' + ago(D.wl.lastSync) + ' at ' + new Date(D.wl.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}`];
 }
 
 // ---------- connecting ----------
@@ -362,7 +373,7 @@ function wlAdopt(state, updateTime, accountUid) {
   D.wl.shadow.weeks[thisWeek()] = JSON.stringify(weekItems(thisWeek()));   // this week's plan belongs to last week's report: leave it as filed
   wlPreview = null;
   save(); renderCard(); setWl('ok');
-  toast(`Connected — ${D.projects.filter((p) => !p.archived).length} projects from your Work Log`);
+  toast(`Connected — ${D.projects.filter((p) => !p.archived).length} ${WLS.backend === 'kv' ? 'tasks from KaaryaVidhan' : 'projects from your Work Log'}`);
 }
 async function wlDisconnect() {
   WLS = await W.wlDisconnect(); wlPreview = null; setWl('off'); renderCard();
@@ -375,7 +386,7 @@ async function wlRefresh(quiet) {
   try { await wlPoll(); } finally {
     wlRefreshing = false; if (b) b.classList.remove('spin');
   }
-  if (!quiet) toast(wlState === 'error' || wlState === 'offline' || !WLS.connected ? (wlMsg || 'Could not reach the Work Log') : D.wl.updateTime !== before ? 'Updated from your Work Log ✓' : 'Already up to date ✓');
+  if (!quiet) toast(wlState === 'error' || wlState === 'offline' || !WLS.connected ? (wlMsg || `Could not reach ${WLN()}`) : D.wl.updateTime !== before ? `Updated from ${WLN()} ✓` : 'Already up to date ✓');
 }
 function wlSyncBtn() { const b = $('tSync'); if (b) b.hidden = !(D && D.wl && D.wl.linked); }
 async function wlInit() {
@@ -393,33 +404,40 @@ async function wlInit() {
 
 // ---------- Settings › Work Log box ----------
 function wlBoxHtml() {
-  const wl = D.wl || {}, on = wlOn();
-  let h = `<div class="fbox" id="wlBox"><div class="fh">KaaryaVidhan Work Log (Firebase · ${esc(WLS.projectId || 'work-log-ledger')})<span class="grow"></span>${on ? `<span class="pill ${wlState === 'error' || wlState === 'auth' ? 'bad' : wlState === 'offline' ? 'warn' : 'ok'}">${esc(wlPill()?.[1] || '')}</span>` : ''}</div>`;
+  const wl = D.wl || {}, on = wlOn(), kv = WLS.backend === 'kv', N = WLN();
+  let h = `<div class="fbox" id="wlBox"><div class="fh">${kv ? `KaaryaVidhan (${esc(WLS.projectId || 'kaarya-tracker')})` : `KaaryaVidhan Work Log (Firebase · ${esc(WLS.projectId || 'work-log-ledger')})`}<span class="grow"></span>${on ? `<span class="pill ${wlState === 'error' || wlState === 'auth' ? 'bad' : wlState === 'offline' ? 'warn' : 'ok'}">${esc(wlPill()?.[1] || '')}</span>` : ''}</div>`;
   if (wlPreview) {
     const pl = wlPreview.plan, linked = pl.rows.filter((r) => r.to).length;
     h += `<div class="fld c6"><span>Signed in as ${esc(WLS.email)} — before switching over</span>
-      <div style="font-size:.9em;line-height:1.5">Your Work Log becomes the master list: <b>${pl.projects}</b> projects, <b>${pl.acts}</b> activities and its daily log replace the projects and activities in Pulse.
-      Of your <b>${pl.rows.length}</b> open commitments, <b>${linked}</b> will be linked to Work Log activities and <b>${pl.rows.length - linked}</b> kept as free-text items. Past weeks' history stays.</div></div>
+      <div style="font-size:.9em;line-height:1.5">${kv ? `KaaryaVidhan becomes the master list: your <b>${pl.projects}</b> accepted tasks, their <b>${pl.acts}</b> activities and your KaaryaVidhan daily log replace the projects and activities in Pulse.` : `Your Work Log becomes the master list: <b>${pl.projects}</b> projects, <b>${pl.acts}</b> activities and its daily log replace the projects and activities in Pulse.`}
+      Of your <b>${pl.rows.length}</b> open commitments, <b>${linked}</b> will be linked to ${N} activities and <b>${pl.rows.length - linked}</b> kept as free-text items. Past weeks' history stays.</div></div>
       <div class="fld c6"><div class="rpt c4" style="max-height:11em;overflow:auto">${pl.rows.map((r) => `<span></span><span class="t" title="${esc(r.from)}">${esc(r.from)}</span><span class="mono muted">→</span><span class="r" title="${esc(r.to || '')}">${r.to ? esc(r.to) : '<i>free text</i>'}</span>`).join('')}</div></div>
-      <div class="fbtns">${btn('wl-adopt', 'Use my Work Log data', 'pri sm')}${btn('wl-cancel', 'Cancel', 'sm')}<span class="status"></span></div>`;
+      <div class="fbtns">${btn('wl-adopt', `Use my ${N} data`, 'pri sm')}${btn('wl-cancel', 'Cancel', 'sm')}<span class="status"></span></div>`;
   } else if (on) {
     h += `<div class="fld c6"><span>Connected</span><div style="font-size:.9em;line-height:1.5">Signed in as <b>${esc(WLS.email)}</b> · last synced ${wl.lastSync ? ago(wl.lastSync) + ', ' + new Date(wl.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} · ${wl.queue.length ? `<b>${wl.queue.length}</b> change(s) waiting` : 'nothing waiting'}${wlMsg ? `<br><span class="warnt">${esc(wlMsg)}</span>` : ''}</div>
-      <div class="muted" style="font-size:.8em;margin-top:.3em">Sent to the Work Log: progress you log (as Daily Log entries), new or edited projects and activities, and next week's commitments (Weekly Wrap-up › 6). Kept on this PC: commitment status, carry-overs, reasons, score, pin and priority.</div></div>
-      <div class="fbtns">${btn('wl-sync', 'Sync now', 'sm')}${btn('wl-off', 'Disconnect', 'sm')}<span class="status"></span></div>`;
+      <div class="muted" style="font-size:.8em;margin-top:.3em">${kv
+        ? 'Sent to KaaryaVidhan: progress you log (as Daily Log entries, which move the activity), edits and deletions of entries, NOW, ▲▼ order, ★ active, urgent, your own due dates and commitments. Projects you add here become your self-assigned tasks. Kept on this PC: score, priority and check-ins.'
+        : 'Sent to the Work Log: progress you log (as Daily Log entries), new or edited projects and activities, and next week\u2019s commitments (Weekly Wrap-up › 6). Kept on this PC: commitment status, carry-overs, reasons, score, pin and priority.'}</div></div>
+      <div class="fbtns">${btn('wl-sync', 'Sync now', 'sm')}${btn('wl-off', 'Disconnect', 'sm')}${kv ? '' : btn('wl-use-kv', 'Switch to KaaryaVidhan', 'sm')}<span class="status" id="wlMsg"></span></div>`;
   } else {
     const auth = wl.linked && !WLS.connected;
-    h += `${auth ? '<div class="fld c6"><span class="warnt">Signed out — sign in again to resume syncing. Changes made meanwhile are queued.</span></div>' : ''}
+    h += `${auth ? '<div class="fld c6"><span class="warnt">Signed out — sign in again to resume syncing. Changes made meanwhile are queued.</span></div>' : ''}`;
+    if (kv) h += `
+      <label class="fld c2"><span>Employee ID</span><input id="wlEmail" autocomplete="username" value="${esc(WLS.uid || '')}" placeholder="as in KaaryaVidhan"></label>
+      <label class="fld c2"><span>PIN</span><input id="wlPw" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="used once, never stored"></label>
+      <div class="fbtns">${btn('wl-connect', 'Sign in', 'pri sm')}${btn('wl-use-wl', 'Use the old Work Log instead', 'sm')}<span class="status ${wlState === 'error' ? 'err' : ''}" id="wlMsg">${esc(wlMsg) || 'Same Employee ID and PIN as the KaaryaVidhan website. Pulse keeps only a sign-in token, encrypted by Windows.'}</span></div>`;
+    else h += `
       <label class="fld c2"><span>Work Log email</span><input id="wlEmail" type="email" autocomplete="username" value="${esc(WLS.email || 'harshverdhans@cdac.in')}"></label>
       <label class="fld c2"><span>Password</span><input id="wlPw" type="password" autocomplete="current-password" placeholder="used once, never stored"></label>
       <label class="fld c2"><span>Website address (only if your API key is restricted)</span><input id="wlRef" placeholder="https://your-site.netlify.app/" value="${esc(WLS.referer || '')}"></label>
-      <div class="fbtns">${btn('wl-connect', 'Connect', 'pri sm')}<span class="status ${wlState === 'error' ? 'err' : ''}" id="wlMsg">${esc(wlMsg) || 'Pulse keeps only Google’s sign-in token, encrypted by Windows.'}</span></div>`;
+      <div class="fbtns">${btn('wl-connect', 'Connect', 'pri sm')}${btn('wl-use-kv', 'Use KaaryaVidhan instead', 'sm')}<span class="status ${wlState === 'error' ? 'err' : ''}" id="wlMsg">${esc(wlMsg) || 'Pulse keeps only Google’s sign-in token, encrypted by Windows.'}</span></div>`;
   }
   return h + '</div>';
 }
 async function wlClick(a, el) {
   if (a === 'wl-connect') {
-    const email = $('wlEmail').value.trim(), pw = $('wlPw').value, ref = $('wlRef').value.trim();
-    if (!email || !pw) { $('wlMsg').textContent = 'Enter your Work Log email and password'; return true; }
+    const email = $('wlEmail').value.trim(), pw = $('wlPw').value, ref = $('wlRef') ? $('wlRef').value.trim() : '';
+    if (!email || !pw) { $('wlMsg').textContent = WLS.backend === 'kv' ? 'Enter your Employee ID and PIN' : 'Enter your Work Log email and password'; return true; }
     el.disabled = true; el.textContent = 'Connecting…';
     const r = await wlConnect(email, pw, ref);
     if (r.ok) $('wlPw') && ($('wlPw').value = '');
@@ -429,6 +447,11 @@ async function wlClick(a, el) {
   if (a === 'wl-cancel') { await wlDisconnect(); renderTab(); return true; }
   if (a === 'wl-off') { await wlDisconnect(); renderTab(); return true; }
   if (a === 'wl-sync') { await wlPoll(); renderTab(); return true; }
+  if (a === 'wl-use-kv' || a === 'wl-use-wl') {   // switching where Pulse syncs: send what's waiting first, then sign in to the other
+    if (wlOn() && wlData().queue.length) { await wlPoll(); if (wlData().queue.length) { const m = $('wlMsg'); if (m) m.textContent = 'Changes are still waiting to be sent. Try again once they are.'; return true; } }
+    if (WLS.connected) await W.wlDisconnect();
+    WLS = await W.wlBackend(a === 'wl-use-kv' ? 'kv' : 'wl'); wlMsg = ''; setWl('off'); renderCard(); renderTab(); return true;
+  }
   return false;
 }
 

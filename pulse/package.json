@@ -1,7 +1,7 @@
 {
   "name": "project-pulse",
   "productName": "Project Pulse",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "description": "Crystal desktop widget: project-wise progress, weekly commitments and what to work on next",
   "main": "main.js",
   "author": "Harshverdhan",
@@ -21,6 +21,7 @@
       "main.js",
       "store.js",
       "worklog.js",
+      "kaarya.js",
       "report.js",
       "zip.js",
       "preload.js",

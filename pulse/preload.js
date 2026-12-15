@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('widget', {
   saveSheet: (bytes, fileName) => ipcRenderer.invoke('sheet-save', { bytes, fileName }),
   // KaaryaVidhan Work Log Ledger sync
   wlStatus: () => ipcRenderer.invoke('wl-status'),
+  wlBackend: (b) => ipcRenderer.invoke('wl-backend', b),
   wlConnect: (email, password, referer) => ipcRenderer.invoke('wl-connect', { email, password, referer }),
   wlDisconnect: () => ipcRenderer.invoke('wl-disconnect'),
   wlFetch: () => ipcRenderer.invoke('wl-fetch'),
